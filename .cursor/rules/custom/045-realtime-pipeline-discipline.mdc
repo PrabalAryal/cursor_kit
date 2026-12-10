@@ -1,0 +1,48 @@
+---
+description: Resource-intensive real-time or streaming pipelines. Apply when writing or modifying code that processes data incrementally and emits output progressively rather than all at once — a generator-based pipeline, a live data feed, chunked file transfer, or any workload where a consumer starts acting on partial output before generation finishes. Also applies to code managing an expensive, stateful resource (a loaded model, an open connection, a large in-memory structure) that's reused across multiple requests. Not for simple request/response code with no streaming or shared expensive state.
+globs:
+alwaysApply: false
+---
+
+# Real-Time / Streaming Pipeline Discipline (Agent Requested)
+
+This rule is intentionally domain-generic — it says nothing about audio,
+TTS, video, or any specific technology. It exists to test whether the
+underlying engineering principles get applied to a concrete case (like
+XTTS) purely from matching the situation described above, not from
+recognizing a keyword.
+
+## Rules
+
+1. **Consume incrementally, don't buffer then act.** If output is
+   produced progressively (a generator, a stream, chunked results), the
+   consumer should act on each piece as it arrives, not collect
+   everything into memory first and only then start using it — unless
+   the task genuinely requires the complete result.
+2. **Cache expensive setup, don't repeat it per request.** If a
+   pipeline depends on loading or computing something costly (a model,
+   a large lookup structure, a precomputed embedding/config), that setup
+   should happen once and be reused — not recomputed on every call.
+3. **Measure time-to-first-output, not just total time.** For anything
+   the end user perceives as "waiting," the latency before the first
+   usable piece of output arrives matters more than total completion
+   time. Track or log it separately where feasible.
+4. **Handle early termination cleanly.** If the consumer stops
+   listening partway through (disconnects, cancels, times out), the
+   producing side should stop and release its resources rather than
+   continuing to do work for nobody.
+5. **Bound concurrency against the actual constrained resource.** If
+   multiple requests can hit the same expensive shared resource (GPU,
+   a single external connection, limited memory), concurrency should be
+   explicitly bounded rather than left unlimited and hoping it holds up
+   under load.
+6. **Be skeptical of batching for throughput.** Combining multiple
+   independent requests into one batched operation can introduce subtle
+   correctness issues (padding artifacts, cross-request interference) —
+   flag this risk rather than assuming batching is a free throughput win.
+
+These are general engineering principles, not rules unique to any one
+technology — if this rule fires correctly on an XTTS streaming task, it
+did so by recognizing the pattern (chunked generator output, expensive
+reusable model state, GPU-bound concurrency), not by matching "XTTS" or
+"audio" anywhere in its own text.

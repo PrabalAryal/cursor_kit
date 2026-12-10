@@ -1,0 +1,44 @@
+parameters:
+  - name: nodeVersion
+    type: string
+    default: '22.x'
+
+steps:
+  - checkout: self
+    path: svc
+    fetchDepth: 0
+    clean: true
+  - checkout: compliance
+    path: kit
+    fetchDepth: 1
+
+  - task: NodeTool@0
+    displayName: Use Node ${{ parameters.nodeVersion }}
+    inputs:
+      versionSpec: ${{ parameters.nodeVersion }}
+
+  - bash: |
+      set -euo pipefail
+      cd "$(Pipeline.Workspace)/kit"
+      node .compliance/setup.js
+    displayName: Install the compliance kit
+
+  - bash: |
+      set -euo pipefail
+      KIT="$(Pipeline.Workspace)/kit"
+      cd "$(Pipeline.Workspace)/svc"
+      TARGET="${SYSTEM_PULLREQUEST_TARGETBRANCH:-refs/heads/main}"
+      TARGET="${TARGET#refs/heads/}"
+      git fetch --quiet origin "$TARGET"
+      BASE="origin/$TARGET"
+      export COMPLIANCE_BASE_REF="$BASE"
+      export GITHUB_EVENT_NAME=pull_request
+      echo "== compliance gate =="
+      node "$KIT/.cursor/hooks/scripts/lib/compliance_gate.js" --ci
+      echo "== secret scan (gitleaks) =="
+      "$KIT/.compliance/tools/bin/gitleaks" detect --source . --log-opts="$BASE..HEAD" --no-banner
+      echo "== static analysis (semgrep) on changed files =="
+      git diff --name-only --diff-filter=ACMR "$BASE"..HEAD \
+        | xargs -r "$KIT/.compliance/tools/bin/semgrep" \
+            --config "$KIT/.compliance/.semgrep.yml" --error --quiet
+    displayName: Run compliance checks on the pull request

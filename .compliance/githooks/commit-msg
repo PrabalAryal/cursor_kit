@@ -1,0 +1,74 @@
+#!/usr/bin/env node
+/**
+ * Traceability stub — "Traceability between Jira tickets and commits."
+ *
+ * This repo has no Jira integration, so this can only check the one thing
+ * available locally: whether the commit message references a ticket key
+ * (e.g. `ABC-123`). It warns, it does not block — a missing ticket key is
+ * not proof the change is untracked, and enforcing it for real requires a
+ * Jira webhook/API check that belongs in CI or Jira itself, not a local
+ * git hook with no network access. See the project notes on what can't be
+ * finished from inside a working copy alone.
+ *
+ * Installed by the same `node .compliance/tools/run.js setup --setup-hooks` / `git config
+ * core.hooksPath .compliance/githooks` step as `pre-commit`.
+ */
+"use strict";
+
+const fs = require("fs");
+const path = require("path");
+const { spawnSync } = require("child_process");
+
+function fail(message) {
+  process.stderr.write(`commit-msg: ${message}\n`);
+  process.exit(1);
+}
+
+/** Parent of the kit folder that contains this hook (githooks/<hook> -> kit -> parent). */
+function resolveKitRoot() {
+  let script;
+  try {
+    script = fs.realpathSync(process.argv[1]);
+  } catch {
+    return null;
+  }
+  const hooksDir = path.dirname(script);
+  if (path.basename(hooksDir) !== "githooks") return null;
+  const kitDir = path.dirname(hooksDir);
+  const name = path.basename(kitDir);
+  if (name !== ".compliance" && name !== "compliance") return null;
+  const parent = path.dirname(kitDir);
+  return parent && parent !== kitDir ? parent : null;
+}
+
+const kitRoot = resolveKitRoot();
+if (!kitRoot) fail("kit root not found");
+const top = spawnSync("git", ["rev-parse", "--show-toplevel"], {
+  encoding: "utf8",
+  windowsHide: true,
+});
+if (top.status !== 0 || !(top.stdout || "").trim()) fail("repository root not found");
+
+const messageFile = process.argv[2];
+if (!messageFile) {
+  process.exit(0);
+}
+
+let message = "";
+try {
+  message = fs.readFileSync(messageFile, "utf8");
+} catch {
+  process.exit(0);
+}
+
+const firstLine = message.split(/\r?\n/)[0] || "";
+const hasTicketKey = /\b[A-Z][A-Z0-9]{1,9}-\d+\b/.test(firstLine);
+
+if (!hasTicketKey) {
+  process.stderr.write(
+    "Compliance notice: commit subject has no ticket key (e.g. ABC-123). " +
+      "Link this change to its requirement/ticket if one exists. Not blocking.\n",
+  );
+}
+
+process.exit(0);

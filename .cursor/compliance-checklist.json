@@ -1,0 +1,74 @@
+{
+  "title": "Software compliance pass/fail checklist",
+  "source": "Software Compliance Requirements.docx section 5",
+  "items": [
+    {
+      "id": "type-safety",
+      "item": "Type safety",
+      "criteria": "TypeScript compilation passes with strict true (npm run typecheck)",
+      "enforced_by": ["tsconfig.json", "quality_check.js", "compliance.yml"]
+    },
+    {
+      "id": "coding-quality",
+      "item": "Coding quality",
+      "criteria": "No unapproved ESLint errors on changed files locally and on src/ in CI",
+      "enforced_by": [".compliance/eslint.config.js", "quality_check.js", "compliance.yml"]
+    },
+    {
+      "id": "testing",
+      "item": "Testing",
+      "criteria": "Related tests run after edits; full suite must pass in CI",
+      "enforced_by": ["quality_check.js", "compliance.yml"]
+    },
+    {
+      "id": "security",
+      "item": "Security",
+      "criteria": "No unresolved critical pattern/Semgrep findings without an approved exception",
+      "enforced_by": ["patterns.js", "security_scan.js", ".compliance/.semgrep.yml"]
+    },
+    {
+      "id": "secrets",
+      "item": "Secrets",
+      "criteria": "No detected credentials committed",
+      "enforced_by": ["compliance_gate.js", "gitleaks", "deny_sensitive_reads.js"]
+    },
+    {
+      "id": "dependencies",
+      "item": "Dependencies",
+      "criteria": "npm audit --audit-level=high passes, or an exception is recorded",
+      "enforced_by": ["security_scan.js", "compliance.yml"]
+    },
+    {
+      "id": "architecture",
+      "item": "Architecture",
+      "criteria": "No prohibited module boundaries or circular dependencies in src/",
+      "enforced_by": ["dependency-cruiser.cjs", "dependency_graph_check.js"]
+    },
+    {
+      "id": "documentation",
+      "item": "Documentation",
+      "criteria": "Public behavior changes flagged for documentation-builder",
+      "enforced_by": ["standity-rules.mdc"]
+    },
+    {
+      "id": "code-review",
+      "item": "Code review",
+      "criteria": "Required reviewers have approved — GitHub branch protection, not this working copy",
+      "enforced_by": ["CODEOWNERS"],
+      "in_repo_complete": false
+    },
+    {
+      "id": "deployment",
+      "item": "Deployment",
+      "criteria": "Authorized release with rollback plan — ops process, not this working copy",
+      "enforced_by": ["confirm_shell.js deploy ask"],
+      "in_repo_complete": false
+    },
+    {
+      "id": "traceability",
+      "item": "Traceability",
+      "criteria": "Commit subject contains a ticket key when one exists (warn-only locally)",
+      "enforced_by": [".compliance/githooks/commit-msg"]
+    }
+  ]
+}

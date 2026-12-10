@@ -1,0 +1,9 @@
+# Prettier reads these patterns relative to THIS file's folder (.compliance/),
+# not the project root. Root-level exclusions (.cursor, .github, package-lock.json,
+# *.md, *.mdc, *.yml, *.toml) are negated on the command line by the
+# compliance:format scripts so they keep applying to the whole project.
+node_modules
+build
+githooks
+tools/bin
+.dependency-cruiser.cjs

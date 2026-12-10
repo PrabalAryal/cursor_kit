@@ -1,0 +1,55 @@
+# Managed by Compliance Kit, see .compliance/INSTALL.md
+# Dependencies
+node_modules/
+
+# Build output and generated files
+dist/
+build/
+.next/
+out/
+coverage/
+.nyc_output/
+*.tsbuildinfo
+
+# Framework and tool caches
+.turbo/
+.cache/
+.parcel-cache/
+.eslintcache/
+.vite/
+
+# Logs and temporary files
+logs/
+*.log
+tmp/
+temp/
+
+# Environment secrets
+.env
+.env.*
+!.env.example
+!.env.sample
+
+# Private keys and certificates
+*.pem
+*.key
+*.p12
+*.pfx
+
+# Local IDE and operating system files
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# Kit scanner binaries and reference documents
+.compliance/tools/bin
+.compliance/docs/*.docx
+
+# Large generated reports
+playwright-report/
+test-results/
+storybook-static/
+
+# Optional: generated files
+# generated/

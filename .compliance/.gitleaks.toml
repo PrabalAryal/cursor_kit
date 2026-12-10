@@ -1,0 +1,17 @@
+title = "Customer API gitleaks config"
+
+# Extend the default Gitleaks ruleset rather than replacing it — same
+# "extend vendor recommended" policy as eslint.config.js.
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Paths that are test fixtures or already covered by .cursor/hooks/deny_sensitive_reads.js"
+paths = [
+  '''(^|/)node_modules/''',
+  '''(^|/)build/''',
+  '''(^|/)\.venv/''',
+  '''(^|/)\.compliance/tools/bin/''',
+  '''(^|/)\.cursor/hooks/state/''',
+  '''(^|/).*\.test\.(ts|js)$''',
+]

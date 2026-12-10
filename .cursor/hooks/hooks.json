@@ -1,0 +1,71 @@
+{
+  "version": 1,
+  "hooks": {
+    "beforeShellExecution": [
+      {
+        "command": "node .cursor/hooks/scripts/approval-check.js",
+        "timeout": 15,
+        "failClosed": true
+      }
+    ],
+    "beforeReadFile": [
+      {
+        "command": "node .cursor/hooks/scripts/approval-check.js",
+        "timeout": 5,
+        "failClosed": true
+      }
+    ],
+    "afterFileEdit": [
+      {
+        "command": "node .cursor/hooks/scripts/compliance-check.js",
+        "timeout": 5,
+        "failClosed": false
+      }
+    ],
+    "postToolUse": [
+      {
+        "command": "node .cursor/hooks/scripts/compliance-check.js",
+        "matcher": "Write|StrReplace|EditNotebook",
+        "timeout": 10,
+        "failClosed": false
+      }
+    ],
+    "afterAgentResponse": [
+      {
+        "command": "node .cursor/hooks/scripts/compliance-check.js",
+        "timeout": 10,
+        "failClosed": false
+      }
+    ],
+    "stop": [
+      {
+        "command": "node .cursor/hooks/scripts/compliance-check.js",
+        "timeout": 45,
+        "failClosed": false,
+        "loop_limit": 2
+      }
+    ],
+    "sessionEnd": [
+      {
+        "command": "node .cursor/hooks/scripts/compliance-check.js",
+        "timeout": 5,
+        "failClosed": false
+      }
+    ],
+    "beforeSubmitPrompt": [
+      {
+        "command": "node .cursor/hooks/scripts/prompt-capture.js",
+        "timeout": 5,
+        "failClosed": false
+      }
+    ],
+    "preToolUse": [
+      {
+        "command": "node .cursor/hooks/scripts/framework-guard.js",
+        "matcher": "Write|StrReplace|Delete|EditNotebook",
+        "timeout": 5,
+        "failClosed": true
+      }
+    ]
+  }
+}

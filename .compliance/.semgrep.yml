@@ -1,0 +1,51 @@
+# Project-specific Semgrep rules. Patterns that contain `{ key: value }`
+# must be quoted so YAML does not treat the colon as a mapping.
+rules:
+  - id: hardcoded-express-session-secret
+    languages: [typescript, javascript]
+    severity: ERROR
+    message: >-
+      Express session/cookie secret looks hardcoded. Load it from
+      environment/config instead — see existing env patterns in this repo.
+    patterns:
+      - pattern-either:
+          - pattern: 'express.session({ secret: "...", ... })'
+          - pattern: 'express.session({ ..., secret: "...", ... })'
+
+  - id: command-injection-exec-concat
+    languages: [typescript, javascript]
+    severity: ERROR
+    message: >-
+      Child-process call built from string concatenation or a template
+      literal. Pass a fixed command plus an args array instead of
+      interpolating untrusted input.
+    patterns:
+      - pattern-either:
+          - pattern: "exec($X + $Y, ...)"
+          - pattern: "execSync($X + $Y, ...)"
+          - pattern: "spawn(`...${$X}...`, ...)"
+          - pattern: "exec(`...${$X}...`, ...)"
+
+  - id: insecure-json-parse-request
+    languages: [typescript, javascript]
+    severity: ERROR
+    message: >-
+      Parsing request data with JSON.parse without a schema. Validate the
+      payload before using it as trusted input.
+    patterns:
+      - pattern-either:
+          - pattern: JSON.parse(req.body)
+          - pattern: JSON.parse(req.query)
+          - pattern: JSON.parse(request.body)
+
+  - id: sequelize-raw-query-concat
+    languages: [typescript, javascript]
+    severity: ERROR
+    message: >-
+      Sequelize raw query built from string concatenation/template
+      literal — use bind/replacements parameters instead of
+      interpolating values directly.
+    patterns:
+      - pattern-either:
+          - pattern: "$SEQ.query(`...${$X}...`, ...)"
+          - pattern: '$SEQ.query("..." + $X + "...", ...)'

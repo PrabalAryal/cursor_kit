@@ -1,0 +1,13 @@
+---
+description: User corrections — always on, one line each, cap ~25
+alwaysApply: true
+---
+
+# Learned preferences
+
+Append one imperative line when the user corrects you.
+Format: `[category] Always/Never X, because Y.`
+If this list exceeds ~25, move language-specific lines to a glob-scoped custom rule.
+
+<!-- append below -->
+- [replies] Always end every reply, including short acknowledgements and authorization confirmations, with the `Checked: ... Applied: ...` line, because standity-rules.mdc requires it and the user flagged its absence.

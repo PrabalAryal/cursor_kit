@@ -1,0 +1,133 @@
+#!/usr/bin/env node
+/**
+ * Enforces compliance_gate.js for commits that bypass Cursor (terminal, IDE
+ * Source Control, etc.). Cursor's beforeShellExecution hook does NOT run for
+ * your own `git commit` — only this Git hook (when installed) does.
+ *
+ * One-time install (required on every clone / machine):
+ *   node .compliance/tools/run.js setup --setup-hooks
+ * or:
+ *   git config core.hooksPath .compliance/githooks
+ */
+"use strict";
+
+const fs = require("fs");
+const { spawnSync } = require("child_process");
+const path = require("path");
+
+function fail(message) {
+  process.stderr.write(`pre-commit: ${message}\n`);
+  process.exit(1);
+}
+
+/** Parent of the kit folder that contains this hook (githooks/<hook> -> kit -> parent). */
+function resolveKitRoot() {
+  let script;
+  try {
+    script = fs.realpathSync(process.argv[1]);
+  } catch {
+    return null;
+  }
+  const hooksDir = path.dirname(script);
+  if (path.basename(hooksDir) !== "githooks") return null;
+  const kitDir = path.dirname(hooksDir);
+  const name = path.basename(kitDir);
+  if (name !== ".compliance" && name !== "compliance") return null;
+  const parent = path.dirname(kitDir);
+  return parent && parent !== kitDir ? parent : null;
+}
+
+function repoRoot() {
+  const result = spawnSync("git", ["rev-parse", "--show-toplevel"], {
+    encoding: "utf8",
+    windowsHide: true,
+  });
+  if (result.status !== 0 || !(result.stdout || "").trim()) return null;
+  return result.stdout.trim();
+}
+
+function samePlace(a, b) {
+  try {
+    return fs.realpathSync(a) === fs.realpathSync(b);
+  } catch {
+    return path.resolve(a) === path.resolve(b);
+  }
+}
+
+/** `.cursor` when the kit is the repo; `.cursor` or `cursor` when the kit is a parent. */
+function scriptsDir(base, dottedOnly) {
+  const names = dottedOnly ? [".cursor"] : [".cursor", "cursor"];
+  for (const name of names) {
+    const dir = path.join(base, name, "hooks", "scripts");
+    if (fs.existsSync(dir)) return dir;
+  }
+  return null;
+}
+
+function firstExisting(candidates) {
+  return candidates.find((candidate) => fs.existsSync(candidate)) || null;
+}
+
+const kitRoot = resolveKitRoot();
+if (!kitRoot) fail("kit root not found");
+const root = repoRoot();
+if (!root) fail("repository root not found");
+const same = samePlace(kitRoot, root);
+const scripts = scriptsDir(same ? root : kitRoot, same);
+if (!scripts) fail(`kit scripts not found under ${same ? root : kitRoot}`);
+
+const gate = path.join(scripts, "compliance-check.js");
+const run = spawnSync(process.execPath, [gate, "--pre-commit"], {
+  cwd: root,
+  stdio: "inherit",
+  windowsHide: true,
+});
+
+if (run.status !== 0) {
+  process.exit(run.status === null ? 1 : run.status);
+}
+
+// Secret scan on STAGED changes only (fast). Skipped with a notice when the
+// binary is missing: run `node .compliance/tools/run.js tools:setup` once per machine.
+const { findTool, findKitFile, findKitNodeModules } = require(
+  path.join(scripts, "lib", "tool_bins"),
+);
+
+function projectGitleaks(repo) {
+  const bin = process.platform === "win32" ? "gitleaks.cmd" : "gitleaks";
+  const exe = process.platform === "win32" ? "gitleaks.exe" : "gitleaks";
+  return firstExisting([
+    path.join(repo, "node_modules", ".bin", bin),
+    path.join(repo, "tools", "bin", exe),
+    path.join(repo, ".compliance", "tools", "bin", exe),
+    path.join(repo, "compliance", "tools", "bin", exe),
+  ]);
+}
+
+function kitGitleaks(kit) {
+  const modules = findKitNodeModules(kit);
+  if (!modules) return null;
+  const bin = process.platform === "win32" ? "gitleaks.cmd" : "gitleaks";
+  const candidate = path.join(modules, ".bin", bin);
+  return fs.existsSync(candidate) ? candidate : null;
+}
+
+// In-repo kit: today's lookup. Parent kit: the repo's binary, then the kit's.
+const gitleaks = same
+  ? findTool(root, "gitleaks")
+  : projectGitleaks(root) || kitGitleaks(kitRoot) || findTool(kitRoot, "gitleaks", root);
+if (!gitleaks) {
+  process.stderr.write(
+    "compliance: gitleaks not installed - staged secret scan skipped (node .compliance/tools/run.js tools:setup)\n",
+  );
+  process.exit(0);
+}
+const args = ["git", "--pre-commit", "--staged", "--no-banner", "--redact", "--exit-code", "1"];
+const cfg = findKitFile(same ? root : kitRoot, ".gitleaks.toml");
+if (cfg) args.push("--config", cfg);
+const scan = spawnSync(gitleaks, args, {
+  cwd: root,
+  stdio: "inherit",
+  windowsHide: true,
+});
+process.exit(scan.status === null ? 1 : scan.status);

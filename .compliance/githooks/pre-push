@@ -1,0 +1,200 @@
+#!/usr/bin/env node
+/**
+ * Runs the tests for the files in the commits being pushed, via
+ * lib/test_scope.js and `vitest`. Blocks the push (exit 1, never a silent
+ * pass) when related tests fail, when an in-scope source has no related test,
+ * when a changed test file runs no tests, when Vitest cannot start, when it
+ * times out, or when the pushed range cannot be resolved.
+ *
+ * This hook is advisory: `git push --no-verify` bypasses it. CI is the
+ * authority.
+ *
+ * Project tests run with `--project project`; changed kit self-tests
+ * (.compliance/tests/) run with `--project kit`.
+ *
+ * Install once per clone: node .compliance/tools/run.js setup --setup-hooks
+ * Timeout: COMPLIANCE_PREPUSH_TIMEOUT_MS (default 300000).
+ */
+"use strict";
+
+const fs = require("fs");
+const path = require("path");
+const { spawnSync } = require("child_process");
+
+const ZERO = /^0+$/;
+const MAX_PER_FILE = 10; // above this, one batch run (as in quality_check.js)
+const VITEST_MIN_NODE = [20, 12];
+const TEST_FILE = /\.(?:spec|test)\.[cm]?[jt]sx?$/;
+
+function block(message) {
+  process.stderr.write(`pre-push blocked: ${message}\n`);
+  process.exit(1);
+}
+
+function git(args, cwd) {
+  return spawnSync("git", args, { cwd, encoding: "utf8", windowsHide: true });
+}
+
+/** Parent of the kit folder that contains this hook (githooks/<hook> -> kit -> parent). */
+function resolveKitRoot() {
+  let script;
+  try {
+    script = fs.realpathSync(process.argv[1]);
+  } catch {
+    return null;
+  }
+  const hooksDir = path.dirname(script);
+  if (path.basename(hooksDir) !== "githooks") return null;
+  const kitDir = path.dirname(hooksDir);
+  const name = path.basename(kitDir);
+  if (name !== ".compliance" && name !== "compliance") return null;
+  const parent = path.dirname(kitDir);
+  return parent && parent !== kitDir ? parent : null;
+}
+
+function samePlace(a, b) {
+  try {
+    return fs.realpathSync(a) === fs.realpathSync(b);
+  } catch {
+    return path.resolve(a) === path.resolve(b);
+  }
+}
+
+function scriptsDir(base, dottedOnly) {
+  const names = dottedOnly ? [".cursor"] : [".cursor", "cursor"];
+  for (const name of names) {
+    const dir = path.join(base, name, "hooks", "scripts");
+    if (fs.existsSync(dir)) return dir;
+  }
+  return null;
+}
+
+const top = git(["rev-parse", "--show-toplevel"], process.cwd());
+if (top.status !== 0) block("cannot find the repository root");
+const root = top.stdout.trim();
+const kitRoot = resolveKitRoot();
+if (!kitRoot) block("kit root not found");
+const same = samePlace(kitRoot, root);
+const scripts = scriptsDir(same ? root : kitRoot, same);
+if (!scripts) block(`kit scripts not found under ${same ? root : kitRoot}`);
+
+const { requiresTest } = require(path.join(scripts, "lib", "test_scope"));
+const { findFileWaiver } = require(path.join(scripts, "lib", "waivers"));
+
+// Files changed in the pushed commits (stdin: local-ref local-sha remote-ref remote-sha).
+const changed = new Set();
+const lines = fs.readFileSync(0, "utf8").split("\n").filter((l) => l.trim());
+for (const line of lines) {
+  const [, localSha, , remoteSha] = line.trim().split(/\s+/);
+  if (!localSha || !remoteSha) block(`unreadable ref line: ${line}`);
+  if (ZERO.test(localSha)) continue; // deleting a remote ref pushes no files
+  const range = ZERO.test(remoteSha)
+    ? [localSha, "--not", "--remotes"]
+    : [`${remoteSha}..${localSha}`];
+  const log = git(["log", "--name-only", "--pretty=format:", "--diff-filter=ACMR", ...range], root);
+  if (log.status !== 0) {
+    block(`cannot resolve the pushed range (${range.join(" ")}): ${(log.stderr || "").trim()}`);
+  }
+  for (const file of log.stdout.split("\n")) if (file.trim()) changed.add(file.trim());
+}
+
+const exists = (rel) => fs.existsSync(path.join(root, rel));
+const sources = [...changed].filter((f) => exists(f) && requiresTest(f)).filter((f) => {
+  try {
+    const waiver = findFileWaiver(fs.readFileSync(path.join(root, f), "utf8"));
+    return !(waiver && waiver.status === "valid");
+  } catch {
+    return true;
+  }
+});
+const KIT_TESTS = ".compliance/tests/";
+const changedTests = [...changed].filter((f) => exists(f) && TEST_FILE.test(f));
+const tests = changedTests.filter((f) => !f.startsWith(KIT_TESTS));
+const kitTests = changedTests.filter((f) => f.startsWith(KIT_TESTS));
+if (sources.length === 0 && tests.length === 0 && kitTests.length === 0) process.exit(0);
+const [major, minor] = process.versions.node.split(".").map(Number);
+if (major < VITEST_MIN_NODE[0] || (major === VITEST_MIN_NODE[0] && minor < VITEST_MIN_NODE[1])) {
+  block(`Vitest cannot start: Node ${process.versions.node} < ${VITEST_MIN_NODE.join(".")}`);
+}
+let projectArgs;
+let kitArgs;
+let runner;
+if (same) {
+  const config = [".compliance/vitest.config.js"];
+  projectArgs = ["--config", ...config, "--project", "project"];
+  kitArgs = ["--config", ...config, "--project", "kit"];
+  runner = path.join(root, "node_modules", "vitest", "vitest.mjs");
+  if (!exists(path.join("node_modules", "vitest", "vitest.mjs"))) {
+    block("Vitest cannot start: vitest is not installed (npm install)");
+  }
+} else {
+  const { findKitOwnFile, findKitNodeModules } = require(path.join(scripts, "lib", "tool_bins"));
+  const config = findKitOwnFile(kitRoot, "vitest.config.js");
+  if (!config) block("Vitest cannot start: kit vitest config not found");
+  projectArgs = ["--config", config, "--project", "project"];
+  kitArgs = ["--config", config, "--project", "kit"];
+  const local = path.join(root, "node_modules", "vitest", "vitest.mjs");
+  const modules = findKitNodeModules(kitRoot);
+  const fromKit = modules && path.join(modules, "vitest", "vitest.mjs");
+  runner = fs.existsSync(local) ? local : fromKit && fs.existsSync(fromKit) ? fromKit : null;
+  if (!runner) block("Vitest cannot start: vitest is not installed (npm install)");
+}
+
+const parsed = Number.parseInt(process.env.COMPLIANCE_PREPUSH_TIMEOUT_MS || "", 10);
+const deadline = Date.now() + (parsed > 0 ? parsed : 300000);
+
+/** One vitest call; blocks on timeout or start failure, returns the result otherwise. */
+function vitest(args) {
+  const remaining = deadline - Date.now();
+  if (remaining <= 0) block("Vitest timed out (time budget exhausted)");
+  const run = spawnSync(process.execPath, [runner, ...args], {
+    cwd: root,
+    encoding: "utf8",
+    timeout: remaining,
+    windowsHide: true,
+  });
+  const output = `${run.stdout || ""}\n${run.stderr || ""}`.trim();
+  if (run.error && run.error.code === "ETIMEDOUT") block(`Vitest timed out\n${output.slice(0, 1000)}`);
+  if (run.error || run.status === null) {
+    block(`Vitest cannot start: ${run.error ? run.error.message : `killed by ${run.signal}`}`);
+  }
+  return { status: run.status, output };
+}
+
+const failures = [];
+const uncovered = [];
+
+if (sources.length > 0) {
+  // Per-file runs name the uncovered file; past the cap, one batch run.
+  const groups = sources.length > MAX_PER_FILE ? [sources] : sources.map((f) => [f]);
+  for (const group of groups) {
+    const result = vitest(["related", "--run", ...projectArgs, ...group]);
+    if (/No test files found/i.test(result.output)) uncovered.push(...group);
+    else if (result.status !== 0) failures.push(result.output);
+  }
+}
+
+if (tests.length > 0) {
+  const result = vitest(["run", ...projectArgs, ...tests]);
+  if (/No test files found/i.test(result.output)) {
+    failures.push(`changed test files ran no tests (excluded by the Vitest config?): ${tests.join(", ")}`);
+  } else if (result.status !== 0) {
+    failures.push(result.output);
+  }
+}
+
+if (kitTests.length > 0) {
+  const result = vitest(["run", ...kitArgs, ...kitTests]);
+  if (/No test files found/i.test(result.output)) {
+    failures.push(`changed kit test files ran no tests (excluded by the Vitest config?): ${kitTests.join(", ")}`);
+  } else if (result.status !== 0) {
+    failures.push(result.output);
+  }
+}
+
+if (failures.length > 0) {
+  block(`tests failed\n${failures.join("\n\n").slice(0, 4000)}`);
+}
+if (uncovered.length > 0) {
+  block(`no tests cover: ${uncovered.join(", ")}. Add a sibling *.spec.ts or *.test.ts.`);
+}

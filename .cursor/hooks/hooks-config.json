@@ -1,0 +1,37 @@
+{
+  "_comment": "Committed defaults for every machine. To switch something off on ONE machine, put the same keys in hooks-config.local.json (gitignored). false = not executed (and not registered after npm run hooks:sync). Tooling is Node/JS plus standalone binaries (gitleaks, opengrep). budgets.stop_ms (turn-end time budget) is read from this file only: minimum 15000, capped at the stop hook timeout minus 10s.",
+  "budgets": {
+    "stop_ms": 30000
+  },
+  "hooks": {
+    "approval-check": true,
+    "compliance-check": true,
+    "prompt-capture": true,
+    "framework-guard": true,
+    "confirm_shell": true,
+    "deny_sensitive_reads": true,
+    "deny_sensitive_shell_reads": true,
+    "compliance_gate": true,
+    "format_after_edit": true,
+    "quality_check": true,
+    "security_scan": true,
+    "dependency_graph_check": true,
+    "protect_framework": true,
+    "dod_report_capture": true,
+    "dod_report_enforcer": true,
+    "dev_time_nudge_detect": true,
+    "dev_time_nudge_emit": true,
+    "compliance_report": true,
+    "session_cleanup": true
+  },
+  "tools": {
+    "eslint": true,
+    "prettier": true,
+    "tsc": true,
+    "vitest": true,
+    "npm_audit": true,
+    "gitleaks": true,
+    "semgrep": true,
+    "dependency_cruiser": true
+  }
+}

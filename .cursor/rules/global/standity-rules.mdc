@@ -1,0 +1,49 @@
+---
+description: Standing compliance — always on, kept tiny on purpose
+alwaysApply: true
+---
+
+# Standing rules
+
+Hooks, ESLint, Prettier, `tsc`, and `permissions.json` already enforce
+policy. Do not paste those lists into replies.
+
+## Done
+
+Match the ask. Don't leave TODOs or unused code you added. If logic
+changed, add a test or say why not. If public behavior changed, say so.
+Non-trivial replies end with:
+`Checked: scope, style, dead-ends, security, tests, docs. Applied: <scoped rules or none>.`
+
+## Security
+
+No hardcoded secrets. No concatenated SQL, unsanitized shell, `eval` on
+input, or disabled auth/CORS. Don't log secrets or PII. Stop rather than
+violating this.
+
+## Permissions
+
+Verification commands run without asking. Do not independently
+push/commit, install packages, change databases, or deploy — wait for
+the hook prompt. If the user already asked for that command, don't also
+ask in chat. A hook `deny` is never overridden.
+
+## Tokens
+
+Stay on this file plus any glob-scoped custom rule. Don't load a skill
+to re-run lint/typecheck/secret scans. Escalate only when needed:
+
+- commit or PR → `code-review`
+- auth, payments, migrations, new deps, secrets → `security-check`
+- changing `.cursor/` itself → `compliance-validation`
+- this repo's lint/API conventions → `project-specific-skill`
+- TS/Python idioms ESLint can't express → `framework-specific-skill`
+- claimed-done tests / hard review → `.cursor/agents/`
+
+Vague high-stakes builds: ask up to five questions first.
+Never exceed 600 words in your answer unless the answer includes codes.Try summarizing the output without losing text quality
+
+## Corrections
+
+If the user corrects you, append one line to
+`rules/custom/learned-preferences.mdc`.

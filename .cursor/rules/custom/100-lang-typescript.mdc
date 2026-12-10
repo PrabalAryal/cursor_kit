@@ -1,0 +1,25 @@
+---
+description: TypeScript/JavaScript conventions — auto-attaches only on matching files
+globs: ["**/*.ts", "**/*.tsx", "**/*.js", "**/*.jsx"]
+alwaysApply: false
+---
+
+# TypeScript / JavaScript Conventions
+
+Only loaded when editing TS/JS files — no cost on unrelated tasks.
+
+Lint/style (semicolons, quotes, `no-console`, unused vars, import
+resolution, and all vendor-recommended rules) is enforced by ESLint, not
+here — see `project-specific-skill` before adding anything
+style-related to this file. This file only covers guidance ESLint can't
+express as a rule:
+
+- Match the repo's existing framework idioms — infer from surrounding
+  files before assuming a default (this repo is mostly Express/Node
+  with `src/**/*.ts`, not a React app).
+- Async errors must be handled, not swallowed silently — prefer
+  explicit `try/catch` or `.catch()` with real error handling over
+  fire-and-forget promises, even where ESLint's `promise/always-return`
+  is only a warning here.
+- Co-locate tests as `*.test.ts(x)` unless the repo uses a different
+  convention already.

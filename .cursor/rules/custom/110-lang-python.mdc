@@ -1,0 +1,14 @@
+---
+description: Python is out of scope for this TypeScript/JS toolchain
+globs: ["**/*.py"]
+alwaysApply: false
+---
+
+# Python
+
+This project’s lint, format, typecheck, test, and SAST tools are
+TypeScript/JavaScript (ESLint, Prettier, tsc, Vitest, Opengrep). There
+is no Python venv and no ruff/black in this repo.
+
+If a `.py` file must exist, keep it tiny and do not add Python tooling
+to `package.json` or hooks-config to support it.

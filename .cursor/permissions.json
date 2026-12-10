@@ -1,0 +1,119 @@
+{
+  "_comment": "Allow/ask/deny source of truth. Enforced by hooks/scripts/approval-check.js.",
+  "terminalAllowlist": [
+    "ls",
+    "pwd",
+    "git status",
+    "git diff",
+    "git log",
+    "git branch",
+    "git show",
+    "npm run typecheck",
+    "npm run lint",
+    "npm run build",
+    "npm test",
+    "npm ls",
+    "npm run format:check",
+    "npm run depcruise",
+    "npm run audit",
+    "npm run compliance:report",
+    "npx tsc --noEmit",
+    "npx eslint",
+    "npx prettier --check",
+    "npx prettier . --check",
+    "npx depcruise",
+    "npx vitest",
+    "npm run secrets",
+    "npm run semgrep",
+    "npm run audit:prod",
+    "npm run compliance:typecheck",
+    "npm run compliance:lint",
+    "npm run compliance:build",
+    "npm run compliance:test",
+    "npm run compliance:format:check",
+    "npm run compliance:depcruise",
+    "npm run compliance:audit",
+    "npm run compliance:secrets",
+    "npm run compliance:semgrep",
+    "npm run compliance:audit:prod"
+  ],
+  "autoRun": {
+    "allow_instructions": [
+      "Routine linting, formatting, type checking, testing, dependency-graph checks, and build verification should run without asking for confirmation."
+    ],
+    "block_instructions": [
+      "Ask for user approval before independently initiating git push, git commit, git reset/clean/rebase against shared history, package installation or updates, database schema changes or destructive SQL, or a deploy/release command.",
+      "When the user explicitly requests a sensitive operation in the same turn, do not ask for redundant confirmation unless a higher-priority security policy requires it (e.g. the compliance_gate secret/raw-SQL/auth-bypass block, which always fails closed regardless of who asked)."
+    ]
+  },
+  "sensitiveOperations": {
+    "_comment": "Categories confirm_shell.js pattern-matches against the live command. Each category maps to permission 'ask', not 'deny' \u2014 the operation is allowed once a human approves it in the same turn.",
+    "versionControl": [
+      "git push",
+      "git commit",
+      "git checkout .",
+      "git checkout --",
+      "git restore"
+    ],
+    "packageManagement": [
+      "npm install",
+      "npm uninstall",
+      "npm update",
+      "npm audit fix",
+      "yarn add",
+      "yarn remove",
+      "pip install",
+      "pnpm add",
+      "pnpm install",
+      "pnpm remove",
+      "yarn install",
+      "bun add",
+      "bun install"
+    ],
+    "database": [
+      "psql",
+      "mysql",
+      "mongosh",
+      "dropdb",
+      "pg_restore --clean",
+      "sequelize db:migrate",
+      "knex migrate",
+      "prisma migrate",
+      "alembic upgrade",
+      "alembic downgrade"
+    ],
+    "deployment": [
+      "pm2 deploy",
+      "kubectl apply",
+      "kubectl delete",
+      "docker push",
+      "serverless deploy",
+      "terraform apply",
+      "terraform destroy",
+      "npm run deploy"
+    ]
+  },
+  "denylist": {
+    "_comment": "Hard-blocked regardless of confirmation \u2014 these overlap with compliance_gate.js's mechanical secret/SQL/auth-bypass scan, which fails closed and cannot be approved around. Also blocked for the agent: force pushes and commands that discard work or rewrite history. A person can still run them in their own terminal.",
+    "patterns": [
+      "rm -rf /",
+      "chmod -R 777 /",
+      ":(){ :|:& };:",
+      "git push --force",
+      "git push -f",
+      "--force",
+      "--force-with-lease",
+      "git push --mirror",
+      "git push --delete",
+      "git reset",
+      "git clean",
+      "git rebase",
+      "git branch -D",
+      "git branch -d",
+      "git stash drop",
+      "git stash clear"
+    ]
+  },
+  "unknownCommands": "allow",
+  "_unknownCommands_comment": "What to do with a command that is not allowlisted, sensitive or risky. \"allow\" = low friction (default). \"ask\" = strict allowlist mode."
+}
