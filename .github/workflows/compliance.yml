@@ -1,0 +1,53 @@
+# Trial repo: .github/workflows/compliance.yml
+name: compliance
+on:
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  compliance:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out this repository
+        uses: actions/checkout@v4
+        with:
+          path: svc
+          fetch-depth: 0
+
+      - name: Check out the compliance kit (private repo)
+        uses: actions/checkout@v4
+        with:
+          repository: PrabalAryal/compliance-github-kit
+          ref: v1.6.6
+          token: ${{ secrets.KIT_TOKEN }}
+          path: kit
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Install the compliance kit
+        working-directory: kit
+        run: |
+          chmod +x .compliance/tools/bin/* || true
+          node .compliance/setup.js
+
+      - name: Run compliance checks
+        working-directory: svc
+        env:
+          COMPLIANCE_BASE_REF: origin/${{ github.base_ref }}
+        run: |
+          set -euo pipefail
+          KIT="$GITHUB_WORKSPACE/kit"
+          echo "== compliance gate =="
+          node "$KIT/.cursor/hooks/scripts/lib/compliance_gate.js" --ci
+          echo "== secret scan (gitleaks) =="
+          "$KIT/.compliance/tools/bin/gitleaks" detect --source . \
+            --log-opts="$COMPLIANCE_BASE_REF..HEAD" --no-banner
+          echo "== static analysis (semgrep) on changed files =="
+          git diff --name-only --diff-filter=ACMR "$COMPLIANCE_BASE_REF"..HEAD \
+            | xargs -r "$KIT/.compliance/tools/bin/semgrep" \
+                --config "$KIT/.compliance/.semgrep.yml" --error --quiet
