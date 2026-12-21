@@ -12,7 +12,7 @@ For install details, what setup changes and how to read the signals, see
 
 - **Single repo:** the kit sits in the repository root, next to `src`.
 - **Multi-repo base folder:** the kit sits in a folder above many independent
-  projects (for example `movexm/` with `Apis/`, `Frontend/`, `Tools/`). Each
+  projects (for example `project/` with `Apis/`, `Frontend/`, `Tools/`). Each
   edited file is checked inside the project it belongs to: the nearest nested
   `.git`, otherwise the nearest `package.json`. Files that belong to the base
   folder itself (README, scripts) get framework protection only. Files outside
